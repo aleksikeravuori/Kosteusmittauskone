@@ -1,0 +1,39 @@
+// Service worker – tekee sovelluksesta offline-toimivan.
+// Versionumero: nosta tätä kun päivität sovellusta, jotta välimuisti uusiutuu.
+const CACHE = "kosteus-v2";
+const ASSETS = [
+  "./",
+  "./index.html",
+  "./manifest.json",
+  "./vendor/jspdf.umd.min.js",
+  "./vendor/pdf.min.js",
+  "./vendor/pdf.worker.min.js",
+  "./logo.png",
+  "./icon-192.png",
+  "./icon-512.png"
+];
+
+self.addEventListener("install", e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener("activate", e => {
+  e.waitUntil(
+    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("fetch", e => {
+  if (e.request.method !== "GET") return;
+  e.respondWith(
+    caches.match(e.request).then(cached => cached || fetch(e.request).then(resp => {
+      // tallenna uudet samaa originia olevat pyynnöt välimuistiin
+      if (resp.ok && e.request.url.startsWith(self.location.origin)) {
+        const copy = resp.clone();
+        caches.open(CACHE).then(c => c.put(e.request, copy));
+      }
+      return resp;
+    }).catch(() => cached))
+  );
+});
